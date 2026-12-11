@@ -1,0 +1,53 @@
+# Builds the installable APK on GitHub's servers. Push this project to a GitHub repo, open the
+# "Actions" tab, pick the latest "Build APK" run and download "BrainAutoSim-apk" at the bottom.
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Check the account lock is set
+        env:
+          ALLOWED_EMAIL: ${{ secrets.ALLOWED_EMAIL }}
+        run: |
+          if [ -z "$ALLOWED_EMAIL" ]; then
+            echo "::error::Secret ALLOWED_EMAIL is not set. Repo > Settings > Secrets and variables > Actions > New repository secret, name it ALLOWED_EMAIL and put the BRAIN email that may use this app."
+            exit 1
+          fi
+
+      - name: Warn if Google Drive backup is not configured
+        env:
+          DRIVE_WEBAPP_URL: ${{ secrets.DRIVE_WEBAPP_URL }}
+          DRIVE_TOKEN: ${{ secrets.DRIVE_TOKEN }}
+        run: |
+          if [ -z "$DRIVE_WEBAPP_URL" ] || [ -z "$DRIVE_TOKEN" ]; then
+            echo "::warning::DRIVE_WEBAPP_URL / DRIVE_TOKEN secrets are not set, so this APK will not back up submitted alphas to Google Drive."
+          fi
+
+      - name: Build
+        env:
+          ALLOWED_EMAIL: ${{ secrets.ALLOWED_EMAIL }}
+          DRIVE_WEBAPP_URL: ${{ secrets.DRIVE_WEBAPP_URL }}
+          DRIVE_TOKEN: ${{ secrets.DRIVE_TOKEN }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+
+      - name: Name the APK
+        run: cp app/build/outputs/apk/release/app-release.apk BrainAutoSim.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BrainAutoSim-apk
+          path: BrainAutoSim.apk
