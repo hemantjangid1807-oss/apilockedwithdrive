@@ -1,0 +1,77 @@
+import java.security.MessageDigest
+
+plugins {
+    id 'com.android.application'
+}
+
+// ---- Account lock ------------------------------------------------------------------------------
+// The APK only lets these BRAIN account email(s) sign in. Set ALLOWED_EMAIL as a GitHub secret (see
+// README) or pass -PALLOWED_EMAIL=you@example.com locally. Several emails: separate with commas.
+// Only a salted SHA-256 hash is stored in the APK, never the email itself.
+// Leave it empty for an unlocked developer build.
+def allowedRaw = (System.getenv('ALLOWED_EMAIL') ?: project.findProperty('ALLOWED_EMAIL') ?: '').toString()
+def allowedHashes = allowedRaw.split(/[,;\s]+/).collect { it.trim().toLowerCase() }.findAll { it }.collect { e ->
+    MessageDigest.getInstance('SHA-256').digest(("brainautosim-lock:" + e).getBytes('UTF-8')).collect { String.format('%02x', it & 0xff) }.join('')
+}.unique()
+
+// ---- Google Drive backup (optional) -------------------------------------------------------------
+// URL of your deployed Apps Script web app and its token; see drive-uploader/README in the project.
+def driveUrl   = (System.getenv('DRIVE_WEBAPP_URL') ?: project.findProperty('DRIVE_WEBAPP_URL') ?: '').toString().trim()
+def driveToken = (System.getenv('DRIVE_TOKEN') ?: project.findProperty('DRIVE_TOKEN') ?: '').toString().trim()
+def bcString = { String v -> '"' + v.replace('\\', '\\\\').replace('"', '\\"') + '"' }
+
+android {
+    namespace 'com.brainautosim.app'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.brainautosim.app'
+        minSdk 24
+        targetSdk 35
+        versionCode 2
+        versionName '1.1'
+        buildConfigField 'String', 'DRIVE_URL', bcString(driveUrl)
+        buildConfigField 'String', 'DRIVE_TOKEN', bcString(driveToken)
+        buildConfigField 'String', 'ALLOWED_HASHES', "\"${allowedHashes.join(',')}\""
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    // One fixed key for every build, so a newer APK installs over an older one without losing data.
+    // It is fine for your own phone. For Play Store or public releases, make your own key
+    // (Android Studio > Build > Generate Signed App Bundle / APK) and point this block at it.
+    signingConfigs {
+        app {
+            storeFile file('brainautosim.keystore')
+            storePassword 'brainautosim'
+            keyAlias 'brainautosim'
+            keyPassword 'brainautosim'
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.app
+        }
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.app
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+dependencies {
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+}
